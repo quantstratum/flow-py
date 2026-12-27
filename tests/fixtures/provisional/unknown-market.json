@@ -1,0 +1,19 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/coverage",
+    "query": {
+      "market": "eth"
+    }
+  },
+  "response": {
+    "status": 404,
+    "headers": {},
+    "body": "{}"
+  },
+  "expected": {
+    "outcome": "api_error",
+    "retryable": false,
+    "retry_after_s": null
+  }
+}

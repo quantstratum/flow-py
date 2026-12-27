@@ -1,0 +1,23 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/aggregates/cost",
+    "query": {
+      "market": "ETH",
+      "side": "buy",
+      "quantity": "750",
+      "fee_bps": "4.5",
+      "snapshot_id": "demo-eth-01"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "{\"market\":\"ETH\",\"source_mode\":\"synthetic\",\"requested_qty\":\"750.00\",\"priced_qty\":\"605.90\",\"unpriced_qty\":\"144.10\",\"vwap\":\"3265.2760\"}"
+  },
+  "expected": {
+    "outcome": "result"
+  }
+}
