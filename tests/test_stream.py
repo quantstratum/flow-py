@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+import threading
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from http import HTTPStatus
@@ -12,6 +14,8 @@ import pytest
 from websockets.asyncio.server import ServerConnection, serve
 from websockets.datastructures import Headers
 from websockets.http11 import Request, Response
+from websockets.sync.server import ServerConnection as SyncConnection
+from websockets.sync.server import serve as serve_in_a_thread
 
 from quantstratum_flow import (
     ApiError,
@@ -276,6 +280,35 @@ async def test_silence_is_a_loss_but_the_pause_of_the_caller_is_not() -> None:
                 continue
         assert isinstance(lost, Disconnected)
         assert isinstance(lost.error, TransportError)
+
+
+async def test_a_stopped_process_reads_what_arrived_meanwhile() -> None:
+    def play(socket: SyncConnection) -> None:
+        socket.recv()
+        socket.send(frame("snapshot", 7))
+        time.sleep(0.3)
+        socket.send(frame("update", 8))
+        for _ in socket:
+            pass
+
+    with serve_in_a_thread(play, "127.0.0.1", 0) as server:
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{server.socket.getsockname()[1]}/api/v1"
+            async with (
+                asyncio.timeout(10),
+                FlowClient(SECRET, base_url=url, retry=FAST) as flow,
+                flow.stream([("trades", "ETH")]) as stream,
+            ):
+                stream._silence_s = 0.2
+                assert isinstance(await anext(stream), TradesSnapshot)
+                # It stops the loop of the client while the server goes on.
+                asyncio.get_running_loop().call_later(0.05, time.sleep, 0.5)
+                assert isinstance(await anext(stream), TradesUpdate)
+        finally:
+            server.shutdown()
+            thread.join()
 
 
 @pytest.mark.parametrize(("wait", "expected"), [(1500, 1500), (None, 60_000)])

@@ -28,6 +28,8 @@ type Channel = Literal["trades", "book"]
 
 # The server sends a heartbeat every 15 seconds.
 _SILENCE_S = 45.0
+# To read what already arrived, when the whole process was stopped for longer than that.
+_LAST_LOOK_S = 0.1
 # Of a close 4429 without an error before it.
 _TOO_MANY_WAIT_S = 60.0
 _FINAL_CLOSES = frozenset({4400, 4401})
@@ -193,6 +195,7 @@ class Stream:
         self._error_wait_ms: int | None = None
         self._silence_s = _SILENCE_S
         self._silent_s = 0.0
+        self._looked_s = 0.0
 
     async def __aenter__(self) -> Self:
         return self
@@ -271,7 +274,7 @@ class Stream:
             self._opened = True
         self._asked.clear()
         self._requests = 0
-        self._silent_s = 0.0
+        self._silent_s = self._looked_s = 0.0
         self._error_wait_ms = None
         for state in self._streams.values():
             if state.channel == "book":
@@ -303,13 +306,22 @@ class Stream:
                 frame = await socket.recv(decode=False)
         except TimeoutError:
             self._silent_s += loop.time() - start
-            if self._silent_s >= self._silence_s:
+            if self._silent_s < self._silence_s:
+                return None
+            start = loop.time()
+            try:
+                async with asyncio.timeout(_LAST_LOOK_S - self._looked_s):
+                    frame = await socket.recv(decode=False)
+            except TimeoutError:
                 self._lose(TransportError(f"no message in {self._silence_s} s"))
-            return None
+                return None
+            except asyncio.CancelledError:
+                self._looked_s += loop.time() - start
+                raise
         except asyncio.CancelledError:
             self._silent_s += loop.time() - start
             raise
-        self._silent_s = 0.0
+        self._silent_s = self._looked_s = 0.0
         return frame
 
     def _lose_closed(self, error: ConnectionClosed) -> None:
