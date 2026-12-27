@@ -7,6 +7,8 @@ from .errors import (
     FlowError,
     Limits,
     ProtocolError,
+    StreamClosedError,
+    StreamError,
     TransportError,
 )
 from .http import ApiKey, RetryPolicy
@@ -28,6 +30,19 @@ from .models import (
     Trade,
     Window,
 )
+from .stream import (
+    BookSnapshot,
+    BookUpdate,
+    Channel,
+    Disconnected,
+    Refused,
+    Resumed,
+    Stream,
+    StreamGap,
+    StreamMessage,
+    TradesSnapshot,
+    TradesUpdate,
+)
 from .times import from_datetime, to_datetime
 
 __all__ = [
@@ -35,11 +50,15 @@ __all__ = [
     "ApiError",
     "ApiKey",
     "Book",
+    "BookSnapshot",
+    "BookUpdate",
     "Candle",
+    "Channel",
     "Context",
     "Coverage",
     "CoverageReport",
     "DeadlineExceededError",
+    "Disconnected",
     "Event",
     "EventAnswer",
     "FlowClient",
@@ -54,8 +73,17 @@ __all__ = [
     "Page",
     "PagedRead",
     "ProtocolError",
+    "Refused",
+    "Resumed",
     "RetryPolicy",
+    "Stream",
+    "StreamClosedError",
+    "StreamError",
+    "StreamGap",
+    "StreamMessage",
     "Trade",
+    "TradesSnapshot",
+    "TradesUpdate",
     "TransportError",
     "Window",
     "from_datetime",

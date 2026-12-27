@@ -2,8 +2,8 @@
 
 Read only async Python client for the QuantStratum Flow data API, version 1.
 
-**Draft.** The service is not open and no key exists yet. This client follows the REST contract of Flow at
-the commit in `CONTRACT` and passes its 41 REST examples, copied to `tests/fixtures`. The stream comes later.
+**Draft.** The service is not open and no key exists yet. This client follows the contract of Flow at the
+commit in `CONTRACT` and passes its examples of REST and of the stream, copied to `tests/fixtures`.
 
 ```python
 import asyncio
@@ -35,6 +35,32 @@ asyncio.run(main())
 * `ApiError` has `code`, `retryable`, `retry_after_ms` and `details`. `ProtocolError` is an answer that breaks the contract.
 * Reads that can be tried again are tried up to four times within `deadline_s`. Cancel the task to stop a read.
 * The key is only for servers. It travels in a header, and the client does not follow redirects.
+
+## Stream
+
+```python
+from quantstratum_flow import BookSnapshot, BookUpdate, Disconnected, TradesSnapshot, TradesUpdate
+
+async with flow.stream([("trades", "ETH"), ("book", "ETH")]) as stream:
+    async for message in stream:
+        match message:
+            case TradesSnapshot(trades=trades):    # replaces what you had, and can be empty
+                last = list(trades)
+            case TradesUpdate(trades=trades):      # new prints
+                last.extend(trades)
+            case BookSnapshot(book=book) | BookUpdate(book=book):
+                print(book)                        # a whole book, or None when there is none
+            case Disconnected(retry_in_ms=ms):
+                print("old data for now, next try in", ms)
+            case other:                            # StreamGap, Resumed, Refused
+                print(other)
+```
+
+* The client keeps the order, asks for what it missed and connects again alone. After a `Disconnected`, each stream gives
+  `Resumed` (nothing was lost) or a new snapshot (prints in between can be missing: ask `trades` later).
+* `StreamGap` is a time that Flow did not see. While it lasts its `to_ms` is `None`; another one with the same `from_ms` ends it.
+* `Refused` ends one stream and the others go on. A key that is not valid ends all with `ApiError` or `StreamClosedError`.
+* Read without long pauses. The service closes the connection of a slow reader, and then the client resumes.
 
 There are no orders, wallets, signing or paper trading. Publication and licence are not decided.
 

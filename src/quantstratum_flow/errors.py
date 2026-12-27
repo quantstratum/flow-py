@@ -36,6 +36,34 @@ class ProtocolError(FlowError):
         self.retryable = retryable
 
 
+class StreamError(FlowError):
+    """The service refused one request of a stream. A new `code` arrives as it came."""
+
+    def __init__(
+        self,
+        *,
+        code: str,
+        message: str,
+        retryable: bool,
+        retry_after_ms: int | None,
+        details: Mapping[str, object],
+    ) -> None:
+        super().__init__(f"{code}: {message}")
+        self.code = code
+        self.message = message
+        self.retryable = retryable
+        self.retry_after_ms = retry_after_ms
+        self.details = details
+
+
+class StreamClosedError(FlowError):
+    """The service closed the stream for good: 4401 is a key that is not valid any more."""
+
+    def __init__(self, code: int) -> None:
+        super().__init__(f"the service closed the stream with {code}")
+        self.code = code
+
+
 class ApiError(FlowError):
     """The service refused the request or failed.
 

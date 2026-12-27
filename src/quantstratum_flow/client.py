@@ -1,6 +1,6 @@
 """The operations of the data API."""
 
-from collections.abc import AsyncIterator, Callable, Generator
+from collections.abc import AsyncIterator, Callable, Generator, Iterable
 from types import TracebackType
 from typing import Self
 from urllib.parse import quote
@@ -26,6 +26,7 @@ from .models import (
     Trade,
     Window,
 )
+from .stream import Channel, Stream
 
 BASE_URL = "https://flow.quantstratum.com/api/v1"
 
@@ -276,3 +277,10 @@ class FlowClient:
         answer = await self._http.get(f"/events/{quote(event_id, safe='')}")
         f = Fields(answer.body, "answer")
         return EventAnswer(Meta.read(f.child("meta")), Event.read(f.child("event")), answer.limits)
+
+    def stream(self, subscriptions: Iterable[tuple[Channel, str]]) -> Stream:
+        """Live trades and books: `flow.stream([("trades", "ETH"), ("book", "ETH")])`.
+
+        The connection opens with the first read. Close the stream before the client.
+        """
+        return Stream(self._http, subscriptions)

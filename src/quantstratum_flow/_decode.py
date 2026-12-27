@@ -88,6 +88,9 @@ class Fields:
     def child(self, name: str) -> "Fields":
         return Fields(self._get(name), f"{self._path}.{name}")
 
+    def child_or_none(self, name: str) -> "Fields | None":
+        return None if self._get(name) is None else self.child(name)
+
     def rows[T](self, name: str, read: "Callable[[Fields], T]") -> tuple[T, ...]:
         value = self._get(name)
         if not isinstance(value, list):
