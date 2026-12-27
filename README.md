@@ -26,7 +26,9 @@ asyncio.run(main())
 ```
 
 * Operations: `markets`, `coverage`, `trades`, `books`, `contexts`, `candles`, `funding`, `events`, `event`.
-* Prices, sizes and rates are `Decimal`, never a float. Times are UTC milliseconds and windows are `[from_ms, to_ms)`.
+* Prices, sizes and rates are `Decimal`, never a float. Python prints a very small one with an exponent, such as
+  `2.845E-7`: `format(value, "f")` gives the digits of the service.
+* Times are UTC milliseconds and windows are `[from_ms, to_ms)`.
 * No rows and `coverage.complete` is a quiet market. No rows and a gap means that Flow does not know.
 * A measure that is `None` has its reason in `unavailable`. A zero was observed.
 * After `cursor_expired` the client does not start again alone: see "Pages" in the README of the contract.
