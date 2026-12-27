@@ -111,6 +111,7 @@ class PagedRead[T]:
             coverage=Coverage.read(f.child("coverage")),
             rows=f.rows(self._name, self._read),
             next_cursor=f.child("page").text_or_none("next"),
+            withheld=f.integer("withheld") if self._name == "events" else None,
             limits=answer.limits,
         )
 
@@ -160,12 +161,17 @@ class FlowClient:
         """Every market of the catalog. With `delisted`, also the ones that the venue removed."""
         answer = await self._http.get("/markets", {"delisted": "true"} if delisted else {})
         f = Fields(answer.body, "answer")
-        return MarketList(Meta.read(f.child("meta")), f.rows("markets", Market.read), answer.limits)
+        return MarketList(
+            Meta.read(f.child("meta")),
+            f.integer("catalog_ms"),
+            f.rows("markets", Market.read),
+            answer.limits,
+        )
 
     async def coverage(
         self, market: str, *, from_ms: int | None = None, to_ms: int | None = None
     ) -> CoverageReport:
-        """What Flow recorded of one market, by dataset."""
+        """What Flow recorded of one market: trades, book and contexts."""
         query = _query(market=market, from_ms=from_ms, to_ms=to_ms)
         answer = await self._http.get("/coverage", query)
         f = Fields(answer.body, "answer")
@@ -226,7 +232,10 @@ class FlowClient:
         limit: int | None = None,
         cursor: str | None = None,
     ) -> PagedRead[Candle]:
-        """Candles of 1m, 5m, 15m, 1h, 4h or 1d. One without prints is not in the list."""
+        """Candles of 1m, 5m, 15m, 1h, 4h or 1d, by open_ms.
+
+        The service rounds both ends out to whole candles, and the page says the result.
+        """
         query = _query(market=market, from_ms=from_ms, to_ms=to_ms, limit=limit, cursor=cursor)
         query["interval"] = _text("interval", interval, 16)
         return PagedRead(self._http, "/history/candles", "candles", Candle.read, query)
@@ -262,7 +271,7 @@ class FlowClient:
 
     async def event(self, event_id: str) -> EventAnswer:
         """One event at any age."""
-        if _text("event_id", event_id, 80) in {".", ".."}:
+        if _text("event_id", event_id, 96) in {".", ".."}:
             raise ValueError("event_id is not an identifier")
         answer = await self._http.get(f"/events/{quote(event_id, safe='')}")
         f = Fields(answer.body, "answer")

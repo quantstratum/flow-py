@@ -20,7 +20,7 @@
       "X-Quota-Remaining": "9999",
       "X-Quota-Reset-Ms": "1798416000000"
     },
-    "body": "{\"meta\":{\"request_id\":\"req_example_0001\",\"generated_ms\":1798372800000,\"source\":\"public\",\"calculation\":null},\"markets\":[{\"market\":\"ETH\",\"kind\":\"perp\",\"dex\":\"\",\"base\":\"ETH\",\"quote\":\"USD\",\"size_decimals\":4,\"delisted\":false,\"datasets\":[\"trades\",\"book\",\"contexts\",\"candles\",\"funding\",\"events\"]},{\"market\":\"xyz:NVDA\",\"kind\":\"perp\",\"dex\":\"xyz\",\"base\":\"NVDA\",\"quote\":\"USD\",\"size_decimals\":3,\"delisted\":false,\"datasets\":[\"contexts\",\"funding\"]},{\"market\":\"spot:HYPE-USDC\",\"kind\":\"spot\",\"dex\":\"spot\",\"base\":\"HYPE\",\"quote\":\"USDC\",\"size_decimals\":2,\"delisted\":false,\"datasets\":[\"contexts\"]}]}"
+    "body": "{\"meta\":{\"request_id\":\"req_example_0001\",\"generated_ms\":1798372800000,\"source\":\"public\",\"calculation\":null},\"markets\":[{\"market\":\"ETH\",\"kind\":\"perp\",\"dex\":\"\",\"base\":\"ETH\",\"quote\":\"USD\",\"size_decimals\":4,\"delisted\":false},{\"market\":\"xyz:NVDA\",\"kind\":\"perp\",\"dex\":\"xyz\",\"base\":\"NVDA\",\"quote\":\"USD\",\"size_decimals\":3,\"delisted\":false},{\"market\":\"spot:HYPE-USDC\",\"kind\":\"spot\",\"dex\":\"spot\",\"base\":\"HYPE\",\"quote\":\"USDC\",\"size_decimals\":2,\"delisted\":false}],\"catalog_ms\":1798372770000}"
   },
   "expected": {
     "result": "ok",

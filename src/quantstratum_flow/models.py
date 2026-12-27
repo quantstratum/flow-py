@@ -89,7 +89,6 @@ class Market:
     quote: str
     size_decimals: int
     delisted: bool
-    datasets: tuple[str, ...]
 
     @classmethod
     def read(cls, f: Fields) -> Self:
@@ -101,7 +100,6 @@ class Market:
             f.text("quote"),
             f.integer("size_decimals"),
             f.boolean("delisted"),
-            f.texts("datasets"),
         )
 
 
@@ -262,16 +260,20 @@ class Event:
 
 @dataclass(frozen=True, slots=True)
 class MarketList:
-    """The catalog."""
+    """The catalog. `catalog_ms` is the time of the list of the venue."""
 
     meta: Meta
+    catalog_ms: int
     markets: tuple[Market, ...]
     limits: Limits
 
 
 @dataclass(frozen=True, slots=True)
 class CoverageReport:
-    """What Flow recorded of one market, by dataset."""
+    """What Flow recorded of one market: trades, book and contexts.
+
+    Candles, funding and events say theirs in their own answer.
+    """
 
     meta: Meta
     market: str
@@ -293,7 +295,9 @@ class EventAnswer:
 class Page[T]:
     """One page of a list. Only `next_cursor` None is the end: a page can have no rows.
 
-    `coverage` is of the whole window in every page. `market` is None in a list of events.
+    `coverage` is of the whole window in every page. Rows inside a gap are real, but there can
+    be more. `market` is None in a list of events. `withheld` is only for events: how many of this
+    page a data quality decision holds back.
     """
 
     meta: Meta
@@ -302,4 +306,5 @@ class Page[T]:
     coverage: Coverage
     rows: tuple[T, ...]
     next_cursor: str | None
+    withheld: int | None
     limits: Limits

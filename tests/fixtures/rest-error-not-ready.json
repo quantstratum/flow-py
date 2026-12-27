@@ -1,5 +1,5 @@
 {
-  "about": "The recording has not reached the end of this window yet.",
+  "about": "A window without an end starts after the end of the ready data.",
   "request": {
     "method": "GET",
     "path": "/events",
@@ -21,7 +21,7 @@
       "X-Quota-Reset-Ms": "1798416000000",
       "Retry-After": "10"
     },
-    "body": "{\"request_id\":\"req_example_0001\",\"error\":{\"code\":\"not_ready\",\"message\":\"The recording has not reached the end of this window yet.\",\"retryable\":true,\"retry_after_ms\":10000,\"details\":{}}}"
+    "body": "{\"request_id\":\"req_example_0001\",\"error\":{\"code\":\"not_ready\",\"message\":\"A window without an end starts after the end of the ready data.\",\"retryable\":true,\"retry_after_ms\":10000,\"details\":{}}}"
   },
   "expected": {
     "result": "error",

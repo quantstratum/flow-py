@@ -18,7 +18,7 @@ def test_a_decimal_keeps_every_digit_at_any_context_precision(text: str) -> None
 
 @pytest.mark.parametrize(
     "value",
-    [1, 1.5, True, None, "", " 1", "1\n", "+1", "01", ".5", "1.", "1e3", "NaN", "\u0661"],
+    [1, 1.5, True, None, "", " 1", "1\n", "+1", "01", ".5", "1.", "1e3", "NaN", "\u0661", "1" * 39],
 )
 def test_anything_but_a_plain_decimal_string_is_refused(value: object) -> None:
     with pytest.raises(ProtocolError, match=r"row\.size"):

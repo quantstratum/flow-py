@@ -3,7 +3,7 @@
 Read only async Python client for the QuantStratum Flow data API, version 1.
 
 **Draft.** The service is not open and no key exists yet. This client follows the REST contract of Flow at
-the commit in `CONTRACT` and passes its 34 REST examples, copied to `tests/fixtures`. The stream comes later.
+the commit in `CONTRACT` and passes its 41 REST examples, copied to `tests/fixtures`. The stream comes later.
 
 ```python
 import asyncio
@@ -29,6 +29,7 @@ asyncio.run(main())
 * Prices, sizes and rates are `Decimal`, never a float. Times are UTC milliseconds and windows are `[from_ms, to_ms)`.
 * No rows and `coverage.complete` is a quiet market. No rows and a gap means that Flow does not know.
 * A measure that is `None` has its reason in `unavailable`. A zero was observed.
+* After `cursor_expired` the client does not start again alone: see "Pages" in the README of the contract.
 * `ApiError` has `code`, `retryable`, `retry_after_ms` and `details`. `ProtocolError` is an answer that breaks the contract.
 * Reads that can be tried again are tried up to four times within `deadline_s`. Cancel the task to stop a read.
 * The key is only for servers. It travels in a header, and the client does not follow redirects.

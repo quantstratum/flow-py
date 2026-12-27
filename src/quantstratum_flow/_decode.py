@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 MAX_INTEGER = 2**53 - 1
+MAX_DIGITS = 38
 _DECIMAL = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?")
 
 
@@ -72,8 +73,12 @@ class Fields:
 
     def decimal(self, name: str) -> Decimal:
         value = self._get(name)
-        if not isinstance(value, str) or _DECIMAL.fullmatch(value) is None:
-            raise self._wrong(name, "a decimal string")
+        if (
+            not isinstance(value, str)
+            or _DECIMAL.fullmatch(value) is None
+            or sum(map(str.isdigit, value)) > MAX_DIGITS
+        ):
+            raise self._wrong(name, f"a decimal string of at most {MAX_DIGITS} digits")
         number = Decimal(value)
         return number.copy_abs() if number.is_zero() else number
 
@@ -89,12 +94,6 @@ class Fields:
             raise self._wrong(name, "a list")
         path = f"{self._path}.{name}"
         return tuple(read(Fields(row, f"{path}.{index}")) for index, row in enumerate(value))
-
-    def texts(self, name: str) -> tuple[str, ...]:
-        value = self._get(name)
-        if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
-            raise self._wrong(name, "a list of strings")
-        return tuple(value)
 
     def text_map(self, name: str) -> dict[str, str]:
         fields = self.child(name)

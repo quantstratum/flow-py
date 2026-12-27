@@ -1,5 +1,5 @@
 {
-  "about": "The cursor is older than one hour. Start again from the last row that you kept.",
+  "about": "The cursor is older than one hour, or its list than six. Start again as README says.",
   "request": {
     "method": "GET",
     "path": "/events",
@@ -20,7 +20,7 @@
       "X-Quota-Remaining": "9999",
       "X-Quota-Reset-Ms": "1798416000000"
     },
-    "body": "{\"request_id\":\"req_example_0001\",\"error\":{\"code\":\"cursor_expired\",\"message\":\"The cursor is older than one hour. Start again from the last row that you kept.\",\"retryable\":false,\"retry_after_ms\":null,\"details\":{}}}"
+    "body": "{\"request_id\":\"req_example_0001\",\"error\":{\"code\":\"cursor_expired\",\"message\":\"The cursor is older than one hour, or its list than six. Start again as README says.\",\"retryable\":false,\"retry_after_ms\":null,\"details\":{}}}"
   },
   "expected": {
     "result": "error",
