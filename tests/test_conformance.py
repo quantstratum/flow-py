@@ -1,56 +1,136 @@
-"""Runs the shared fixtures. The format is a proposal until Flow publishes its contract."""
+"""Every REST example of the contract, through the public client. CONTRACT names its commit."""
 
 import json
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 
-from quantstratum_flow import ApiError, ApiKey, HttpClient, ProtocolError, RetryPolicy
-from quantstratum_flow.numbers import decode_json
+from quantstratum_flow import (
+    ApiError,
+    CoverageReport,
+    EventAnswer,
+    FlowClient,
+    MarketList,
+    Page,
+    PagedRead,
+    ProtocolError,
+    RetryPolicy,
+)
 
-CASES = sorted((Path(__file__).parent / "fixtures").rglob("*.json"))
+ROOT = Path(__file__).parent / "fixtures"
+CASES = sorted(ROOT.glob("rest-*.json"))
+LISTS = {
+    "/history/trades": "trades",
+    "/history/book": "books",
+    "/history/contexts": "contexts",
+    "/history/candles": "candles",
+    "/history/funding": "funding",
+    "/events": "events",
+}
+type Result = MarketList | CoverageReport | EventAnswer | Page[Any]
 
 
-def test_there_are_fixtures() -> None:
-    assert CASES
+def call(flow: FlowClient, path: str, query: dict[str, Any]) -> Any:
+    names = {"from": "from_ms", "to": "to_ms"}
+    arguments = {names.get(name, name): value for name, value in query.items()}
+    if path.startswith("/events/"):
+        return flow.event(path.removeprefix("/events/"))
+    name = LISTS.get(path, path.removeprefix("/"))
+    return getattr(flow, name)(**arguments)
+
+
+def at(result: Any, path: str) -> Any:
+    first, *rest = path.split(".")
+    node = result.rows if first in LISTS.values() else getattr(result, first)
+    for part in rest:
+        node = node[int(part)] if part.isdigit() else getattr(node, part)
+    return node
+
+
+def rows(result: Result) -> int:
+    match result:
+        case MarketList():
+            return len(result.markets)
+        case CoverageReport():
+            return len(result.datasets)
+        case Page():
+            return len(result.rows)
+        case _:
+            pytest.fail("this answer has no rows")
+
+
+def strings(query: dict[str, Any]) -> dict[str, str]:
+    return {name: str(value) for name, value in query.items()}
+
+
+def test_the_examples_are_there() -> None:
+    assert len(CASES) == 34
 
 
 @pytest.mark.parametrize("path", CASES, ids=lambda path: path.stem)
-async def test_fixture(path: Path) -> None:
+async def test_example(path: Path) -> None:
     case: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
-    wanted, answer, expected = case["request"], case["response"], case["expected"]
+    request, response, expected = case["request"], case["response"], case["expected"]
     seen: list[httpx.Request] = []
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen.append(request)
-        return httpx.Response(
-            answer["status"], headers=answer["headers"], content=answer["body"].encode()
-        )
+    def handler(sent: httpx.Request) -> httpx.Response:
+        seen.append(sent)
+        body = response["body"]
+        if len(seen) > 1:
+            last = json.loads(body)
+            last["page"]["next"] = None
+            body = json.dumps(last)
+        return httpx.Response(response["status"], headers=response["headers"], content=body)
 
-    async with HttpClient(
-        "https://flow.test",
-        ApiKey("fixture-key"),
+    async with FlowClient(
+        "qsk_example_not_a_real_key",
+        base_url="https://flow.test/api/v1",
         retry=RetryPolicy(attempts=1),
         transport=httpx.MockTransport(handler),
-    ) as http:
-        if expected["outcome"] == "result":
-            assert await http.get(wanted["path"], wanted["query"]) == decode_json(
-                answer["body"].encode()
-            )
-        elif expected["outcome"] == "protocol_error":
-            with pytest.raises(ProtocolError):
-                await http.get(wanted["path"], wanted["query"])
-        elif expected["outcome"] == "api_error":
-            with pytest.raises(ApiError) as caught:
-                await http.get(wanted["path"], wanted["query"])
-            assert caught.value.status == answer["status"]
-            assert caught.value.retryable is expected["retryable"]
-            assert caught.value.retry_after_s == expected["retry_after_s"]
+    ) as flow:
+        read = call(flow, request["path"], request["query"])
+        if expected["result"] == "error":
+            with pytest.raises((ApiError, ProtocolError)) as caught:
+                await read
+            error = caught.value
+            assert isinstance(error, ApiError | ProtocolError)
+            assert error.retryable is expected["retryable"]
+            if isinstance(error, ApiError):
+                assert error.status == expected["status"]
+                assert error.code == expected["code"]
+                assert error.retry_after_ms == expected["retry_after_ms"]
+            else:
+                assert expected["status"] == 200
+                assert expected["code"] is None
         else:
-            pytest.fail(f"unknown outcome {expected['outcome']!r}")
-    assert len(seen) == 1
-    assert seen[0].method == wanted["method"]
-    assert seen[0].url.raw_path.partition(b"?")[0].decode() == wanted["path"]
-    assert dict(seen[0].url.params) == wanted["query"]
+            result = await read
+            check(result, expected)
+            if "next_query" in expected:
+                assert isinstance(read, PagedRead)
+                seen.clear()
+                assert len([page async for page in read]) == 2
+                assert dict(seen[1].url.params) == strings(expected["next_query"])
+    assert seen[0].method == request["method"]
+    assert seen[0].url.path == "/api/v1" + request["path"]
+    assert dict(seen[0].url.params) == strings(request["query"])
+    assert seen[0].headers["Authorization"] == "Bearer qsk_example_not_a_real_key"
+
+
+def check(result: Any, expected: dict[str, Any]) -> None:
+    known = {"result", "rows", "end", "complete", "gaps", "values", "next_query"}
+    assert set(expected) <= known
+    assert result.limits.quota_reset_ms == 1798416000000
+    if "rows" in expected:
+        assert rows(result) == expected["rows"]
+    if "end" in expected:
+        assert (result.next_cursor is None) is expected["end"]
+    if "complete" in expected:
+        assert result.coverage.complete is expected["complete"]
+    if "gaps" in expected:
+        assert len(result.coverage.gaps) == expected["gaps"]
+    for path, value in expected.get("values", {}).items():
+        found = at(result, path)
+        assert (format(found, "f") if isinstance(found, Decimal) else found) == value

@@ -5,16 +5,17 @@ import random
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from types import TracebackType
 from typing import Self
 
 import httpx
 
-from .errors import ApiError, DeadlineExceededError, ProtocolError, TransportError
-from .numbers import decode_json
+from ._decode import Fields, decode_json
+from .errors import ApiError, DeadlineExceededError, Limits, ProtocolError, TransportError
 
+# Only for an answer that is not an error of Flow. Otherwise its body decides.
 _RETRYABLE = frozenset({429, 502, 503, 504})
 _LOOPBACK = frozenset({"localhost", "127.0.0.1", "::1"})
 _KEY = re.compile(r"[\x21-\x7e]+")
@@ -42,9 +43,9 @@ class ApiKey:
 class RetryPolicy:
     """Attempts in total and the bounds of the random wait between them."""
 
-    attempts: int = 3
-    base_s: float = 0.25
-    cap_s: float = 5.0
+    attempts: int = 4
+    base_s: float = 0.5
+    cap_s: float = 30.0
 
     def __post_init__(self) -> None:
         if self.attempts < 1 or self.base_s < 0 or self.cap_s < 0:
@@ -52,22 +53,76 @@ class RetryPolicy:
 
     def wait_s(self, attempt: int) -> float:
         """A random wait after the attempt with this number, counted from 1."""
-        return random.uniform(0, min(self.cap_s, self.base_s * 2 ** (attempt - 1)))
+        return random.uniform(
+            min(self.base_s, self.cap_s), min(self.cap_s, self.base_s * 2**attempt)
+        )
 
 
-def _retry_after(value: str | None) -> float | None:
+def _retry_after_ms(value: str | None) -> int | None:
     if value is None:
         return None
     text = value.strip()
     if re.fullmatch(r"[0-9]{1,9}", text):
-        return float(text)
+        return int(text) * 1000
     try:
         moment = parsedate_to_datetime(text)
     except ValueError:
         return None
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=UTC)
-    return max(0.0, (moment - datetime.now(UTC)).total_seconds())
+    return max(0, (moment - datetime.now(UTC)) // timedelta(milliseconds=1))
+
+
+def _limits(headers: httpx.Headers) -> Limits:
+    def number(name: str) -> int | None:
+        text = headers.get(name, "")
+        return int(text) if re.fullmatch(r"[0-9]{1,16}", text) else None
+
+    return Limits(
+        rate_limit=number("X-RateLimit-Limit"),
+        rate_remaining=number("X-RateLimit-Remaining"),
+        rate_reset_s=number("X-RateLimit-Reset"),
+        quota_limit=number("X-Quota-Limit"),
+        quota_remaining=number("X-Quota-Remaining"),
+        quota_reset_ms=number("X-Quota-Reset-Ms"),
+    )
+
+
+def _api_error(status: int, headers: httpx.Headers, body: bytes) -> ApiError:
+    header_ms = _retry_after_ms(headers.get("Retry-After"))
+    try:
+        answer = Fields(decode_json(body), "answer")
+        error = answer.child("error")
+        body_ms = error.integer_or_none("retry_after_ms")
+        return ApiError(
+            status,
+            code=error.text("code"),
+            message=error.text("message"),
+            retryable=error.boolean("retryable"),
+            retry_after_ms=header_ms if body_ms is None else body_ms,
+            details=error.raw_map("details"),
+            request_id=answer.text("request_id"),
+            limits=_limits(headers),
+        )
+    except ProtocolError:
+        return ApiError(
+            status,
+            code=None,
+            message="the answer is not an error of Flow",
+            retryable=status in _RETRYABLE,
+            retry_after_ms=header_ms,
+            details={},
+            request_id=headers.get("X-Request-Id"),
+            limits=_limits(headers),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Answer:
+    """A correct answer, decoded but not read yet."""
+
+    body: object
+    limits: Limits
 
 
 class HttpClient:
@@ -78,7 +133,7 @@ class HttpClient:
         base_url: str,
         key: ApiKey,
         *,
-        deadline_s: float = 30.0,
+        deadline_s: float = 60.0,
         retry: RetryPolicy | None = None,
         max_body_bytes: int = 32 * 1024 * 1024,
         transport: httpx.AsyncBaseTransport | None = None,
@@ -117,7 +172,7 @@ class HttpClient:
         """Close the connections."""
         await self._client.aclose()
 
-    async def get(self, path: str, params: Mapping[str, str] | None = None) -> object:
+    async def get(self, path: str, params: Mapping[str, str] | None = None) -> Answer:
         """Read one JSON answer. The deadline covers every attempt and wait."""
         if not path.startswith("/") or path.startswith("//") or "?" in path or "#" in path:
             raise ValueError("the path must start with one slash and have no query")
@@ -127,15 +182,15 @@ class HttpClient:
         except TimeoutError as error:
             raise DeadlineExceededError(f"no answer within {self._deadline_s} s") from error
 
-    async def _attempts(self, path: str, params: Mapping[str, str] | None) -> object:
+    async def _attempts(self, path: str, params: Mapping[str, str] | None) -> Answer:
         loop = asyncio.get_running_loop()
         end = loop.time() + self._deadline_s
         attempt = 1
         while True:
-            failure: ApiError | TransportError
+            failure: ApiError | ProtocolError | TransportError
             try:
                 return await self._once(path, params)
-            except ApiError as error:
+            except (ApiError, ProtocolError) as error:
                 if not error.retryable:
                     raise
                 failure = error
@@ -144,15 +199,15 @@ class HttpClient:
             if attempt >= self._retry.attempts:
                 raise failure
             wait = self._retry.wait_s(attempt)
-            if isinstance(failure, ApiError) and failure.retry_after_s is not None:
-                wait = max(wait, failure.retry_after_s)
+            if isinstance(failure, ApiError) and failure.retry_after_ms is not None:
+                wait = failure.retry_after_ms / 1000
             # The caller learns the real reason now instead of a deadline later.
             if loop.time() + wait >= end:
                 raise failure
             await asyncio.sleep(wait)
             attempt += 1
 
-    async def _once(self, path: str, params: Mapping[str, str] | None) -> object:
+    async def _once(self, path: str, params: Mapping[str, str] | None) -> Answer:
         try:
             async with self._client.stream("GET", path, params=params) as response:
                 body = bytearray()
@@ -165,10 +220,5 @@ class HttpClient:
         except httpx.RequestError as error:
             raise TransportError(f"the request failed: {type(error).__name__}") from error
         if response.status_code != 200:
-            raise ApiError(
-                response.status_code,
-                retryable=response.status_code in _RETRYABLE,
-                retry_after_s=_retry_after(response.headers.get("Retry-After")),
-                body=bytes(body),
-            )
-        return decode_json(bytes(body))
+            raise _api_error(response.status_code, response.headers, bytes(body))
+        return Answer(decode_json(bytes(body)), _limits(response.headers))

@@ -9,12 +9,11 @@ from quantstratum_flow import (
     ApiError,
     ApiKey,
     DeadlineExceededError,
-    HttpClient,
-    MarketKey,
     ProtocolError,
     RetryPolicy,
     TransportError,
 )
+from quantstratum_flow.http import HttpClient
 
 SECRET = "test-key-not-real"
 FAST = RetryPolicy(attempts=3, base_s=0, cap_s=0)
@@ -50,7 +49,7 @@ def answers(*items: httpx.Response | Exception) -> tuple[Callable[..., httpx.Res
     return handler, calls
 
 
-async def test_the_key_goes_in_the_header_and_the_market_stays_one_segment() -> None:
+async def test_the_key_goes_only_in_the_header() -> None:
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -58,9 +57,9 @@ async def test_the_key_goes_in_the_header_and_the_market_stays_one_segment() -> 
         return httpx.Response(200, json={})
 
     async with client(handler) as http:
-        await http.get(f"/v1/markets/{MarketKey('xyz:NVDA').path_segment}", {"a": "b"})
+        await http.get("/events", {"market": "xyz:NVDA"})
     assert seen[0].headers["Authorization"] == f"Bearer {SECRET}"
-    assert seen[0].url.raw_path == b"/v1/markets/xyz%3ANVDA?a=b"
+    assert seen[0].url.raw_path == b"/events?market=xyz%3ANVDA"
     assert SECRET not in str(seen[0].url)
 
 
@@ -68,7 +67,7 @@ async def test_the_key_goes_in_the_header_and_the_market_stays_one_segment() -> 
 async def test_a_passing_failure_is_tried_again(status: int) -> None:
     handler, calls = answers(httpx.Response(status), httpx.Response(200, json=[1]))
     async with client(handler) as http:
-        assert await http.get("/v1/x") == [1]
+        assert (await http.get("/v1/x")).body == [1]
     assert len(calls) == 2
 
 
@@ -80,7 +79,7 @@ async def test_any_other_status_is_an_error_at_once(status: int) -> None:
         with pytest.raises(ApiError) as caught:
             await http.get("/v1/x")
     assert (caught.value.status, caught.value.retryable, len(calls)) == (status, False, 1)
-    assert caught.value.body == b"why"
+    assert caught.value.code is None
 
 
 async def test_attempts_are_bounded_and_no_error_shows_the_key() -> None:
@@ -100,8 +99,8 @@ async def test_a_wait_past_the_deadline_gives_the_reason_at_once(wait: str) -> N
         with pytest.raises(ApiError) as caught:
             await http.get("/v1/x")
     assert len(calls) == 1
-    assert caught.value.retry_after_s is not None
-    assert caught.value.retry_after_s >= 3600
+    assert caught.value.retry_after_ms is not None
+    assert caught.value.retry_after_ms >= 3_600_000
 
 
 async def test_retry_after_is_respected() -> None:
@@ -138,13 +137,51 @@ async def test_the_deadline_and_a_cancellation_stop_a_read() -> None:
             await task
 
 
-async def test_a_large_or_broken_answer_is_refused_without_a_retry() -> None:
-    for content in (b" " * 1_001, b"<html>"):
-        handler, calls = answers(httpx.Response(200, content=content))
+async def test_a_broken_answer_is_tried_again_and_a_large_one_is_not() -> None:
+    for content, attempts in ((b"<html>", 3), (b" " * 1_001, 1)):
+        handler, calls = answers(*(httpx.Response(200, content=content) for _ in range(attempts)))
         async with client(handler) as http:
             with pytest.raises(ProtocolError):
                 await http.get("/v1/x")
-        assert len(calls) == 1
+        assert len(calls) == attempts
+
+
+async def test_the_delay_of_the_body_wins_over_the_header() -> None:
+    body = {
+        "request_id": "r",
+        "error": {
+            "code": "rate_limited",
+            "message": "m",
+            "retryable": True,
+            "retry_after_ms": 1,
+            "details": {},
+        },
+    }
+    handler, calls = answers(
+        httpx.Response(429, headers={"Retry-After": "3600"}, json=body), httpx.Response(200, json=1)
+    )
+    async with client(handler) as http:
+        await http.get("/v1/x")
+    assert len(calls) == 2
+
+
+async def test_the_body_decides_that_an_error_is_final() -> None:
+    body = {
+        "request_id": "r",
+        "error": {
+            "code": "quota_exceeded",
+            "message": "m",
+            "retryable": False,
+            "retry_after_ms": None,
+            "details": {"reset_ms": 5},
+        },
+    }
+    handler, calls = answers(httpx.Response(429, json=body))
+    async with client(handler) as http:
+        with pytest.raises(ApiError) as caught:
+            await http.get("/v1/x")
+    assert len(calls) == 1
+    assert caught.value.details == {"reset_ms": 5}
 
 
 @pytest.mark.parametrize(
