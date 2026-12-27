@@ -34,7 +34,11 @@ async def test_a_repeated_cursor_stops_the_iteration() -> None:
         with pytest.raises(ProtocolError, match="cursor"):
             async for _ in flow.trades("ETH"):
                 pass
-    assert len(seen) == 2
+        assert len(seen) == 2
+        with pytest.raises(ProtocolError, match="cursor"):
+            async for _ in flow.trades("ETH", cursor="c2_example"):
+                pass
+    assert len(seen) == 3
 
 
 async def test_a_wrong_field_is_an_error_and_is_not_tried_again() -> None:

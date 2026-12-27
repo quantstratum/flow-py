@@ -90,7 +90,7 @@ class PagedRead[T]:
 
     async def __aiter__(self) -> AsyncIterator[Page[T]]:
         query = self._query
-        seen: set[str] = set()
+        seen = {query.get("cursor")}
         while True:
             page = await self._page(query)
             yield page
