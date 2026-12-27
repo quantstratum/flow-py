@@ -46,7 +46,9 @@ type Script = Callable[[ServerConnection], Awaitable[None]]
 
 
 @asynccontextmanager
-async def served(*scripts: Script, answers: tuple[Response | None, ...] = ()) -> AsyncIterator[Any]:
+async def served(
+    *scripts: Script, answers: tuple[Response | None, ...] = (), retry: RetryPolicy = FAST
+) -> AsyncIterator[Any]:
     """A client of a server that plays one script for each connection and then waits."""
     left, refusals, requests = list(scripts), list(answers), list[Request]()
 
@@ -63,7 +65,8 @@ async def served(*scripts: Script, answers: tuple[Response | None, ...] = ()) ->
         asyncio.timeout(10),
     ):
         port = next(iter(server.sockets)).getsockname()[1]
-        async with FlowClient(SECRET, base_url=f"http://127.0.0.1:{port}/api/v1", retry=FAST) as c:
+        url = f"http://127.0.0.1:{port}/api/v1"
+        async with FlowClient(SECRET, base_url=url, retry=retry) as c:
             yield c, requests
 
 
@@ -287,6 +290,55 @@ async def test_too_many_waits_what_the_service_says(wait: int | None, expected: 
         assert message.retry_in_ms == expected
         # Closing does not wait for it.
         await quiet(stream)
+
+
+async def test_the_waits_grow_until_a_connection_lasts() -> None:
+    async def short(socket: ServerConnection) -> None:
+        await asked(socket)
+        await socket.send(frame("snapshot", 7))
+        await socket.close(1001)
+
+    async def long(socket: ServerConnection) -> None:
+        await socket.send(frame("snapshot", 7))
+        await asyncio.sleep(0.5)
+        await socket.close(1001)
+
+    retry = RetryPolicy(base_s=0.01, cap_s=0.4)
+    waits: list[int] = []
+    async with (
+        served(*[short] * 8, long, retry=retry) as (flow, _),
+        flow.stream([("trades", "ETH")]) as stream,
+    ):
+        while len(waits) < 9:
+            message = await anext(stream)
+            if isinstance(message, Disconnected):
+                waits.append(message.retry_in_ms)
+    # They are random: three small ones in a row by chance happen once in 60,000 runs.
+    assert max(waits[5:8]) > 20
+    assert waits[8] <= 20
+
+
+async def test_a_loss_does_not_shorten_the_wait_of_a_subscription() -> None:
+    times: list[float] = []
+
+    async def first(socket: ServerConnection) -> None:
+        await asked(socket)
+        times.append(asyncio.get_running_loop().time())
+        await socket.send(failure("1", "unavailable", retryable=True, wait=300))
+        await socket.close(1001)
+
+    async def second(socket: ServerConnection) -> None:
+        assert (await asked(socket))["op"] == "subscribe"
+        times.append(asyncio.get_running_loop().time())
+        await socket.send(frame("snapshot", 0))
+
+    async with (
+        served(first, second) as (flow, _),
+        flow.stream([("trades", "ETH")]) as stream,
+    ):
+        assert isinstance(await anext(stream), Disconnected)
+        assert isinstance(await anext(stream), TradesSnapshot)
+    assert times[1] - times[0] >= 0.29
 
 
 async def test_a_subscription_that_can_be_tried_again_is_and_a_refused_one_is_not() -> None:

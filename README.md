@@ -103,13 +103,13 @@ What the main types have:
 It needs Python 3.13 or later. The package is not in a public registry yet: install it from its tag.
 
 ```sh
-uv add "quantstratum-flow @ git+https://github.com/quantstratum/flow-py@v0.1.0"
+uv add "quantstratum-flow @ git+https://github.com/quantstratum/flow-py@v0.1.1"
 ```
 
 Or with pip:
 
 ```sh
-pip install "quantstratum-flow @ git+https://github.com/quantstratum/flow-py@v0.1.0"
+pip install "quantstratum-flow @ git+https://github.com/quantstratum/flow-py@v0.1.1"
 ```
 
 ## Operations
@@ -311,6 +311,7 @@ uv run examples/live.py
 * After a loss, each subscription gives `Resumed` or a new snapshot. With a snapshot, prints in between can be missing: read the recorded trades later.
 * The first opening has the attempts and the deadline of a read. After it, the client connects again for as long as you read.
 * A key that is not valid any more ends the stream with `ApiError` or `StreamClosedError`. When every subscription is refused, the stream ends.
+* The waits grow while the connections are short, since each opening counts in the quota. They start again from the shortest one after a connection that gave data for 30 seconds, the longest wait of the retry setting.
 * Without any frame for 45 seconds the connection is lost. The client answers the pings itself.
 * Read without long pauses. The service closes the connection of a slow reader, and then the client resumes.
 * The list of subscriptions is fixed. For other markets open another stream. The service allows 20 streams in a connection and 3 connections in an account, and these limits can change.

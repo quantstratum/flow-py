@@ -187,6 +187,8 @@ class Stream:
         self._opened = False
         self._closed = False
         self._failures = 0
+        # When this connection gave its first snapshot or resumed.
+        self._good_since: float | None = None
         self._retry_at = 0.0
         self._error_wait_ms: int | None = None
         self._silence_s = _SILENCE_S
@@ -276,7 +278,9 @@ class Stream:
                 # Its epoch ended with its connection.
                 state.epoch = None
             state.resuming = state.epoch is not None
-            state.due = 0.0
+            # The wait that the service asked for a subscription goes on in the new connection.
+            if state.due is None:
+                state.due = 0.0
 
     async def _ask(self, socket: ClientConnection, state: _State) -> None:
         self._requests += 1
@@ -326,12 +330,16 @@ class Stream:
         socket, self._socket = self._socket, None
         if socket is not None:
             socket.transport.abort()
+        now = asyncio.get_running_loop().time()
+        # Each opening costs a request of the quota, so a short connection does not end the growth.
+        if self._good_since is not None and now - self._good_since >= self._http.retry.cap_s:
+            self._failures = 0
+        self._good_since = None
         self._failures += 1
         if wait_ms is None:
             wait_ms = self._wait_ms(self._failures)
-        self._retry_at = asyncio.get_running_loop().time() + wait_ms / 1000
+        self._retry_at = now + wait_ms / 1000
         for state in self._streams.values():
-            state.due = None
             state.interrupted = True
         self._ready.append(Disconnected(error, wait_ms))
 
@@ -384,7 +392,10 @@ class Stream:
 
     def _recovered(self, state: _State) -> None:
         state.interrupted = False
-        state.failures = self._failures = 0
+        state.due = None
+        state.failures = 0
+        if self._good_since is None:
+            self._good_since = asyncio.get_running_loop().time()
 
     def _read_error(self, f: Fields) -> None:
         number = f.text_or_none("id")

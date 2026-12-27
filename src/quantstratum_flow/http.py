@@ -162,6 +162,8 @@ class HttpClient:
             headers={"Authorization": key.header(), "Accept": "application/json"},
             timeout=deadline_s,
             follow_redirects=False,
+            # Plain only goes to this machine, where a proxy must not see the key.
+            trust_env=url.scheme == "https",
             transport=transport,
         )
 

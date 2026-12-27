@@ -49,6 +49,27 @@ def answers(*items: httpx.Response | Exception) -> tuple[Callable[..., httpx.Res
     return handler, calls
 
 
+async def test_a_plain_address_does_not_go_through_a_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    lines: list[bytes] = []
+
+    async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        lines.append(await reader.readline())
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+        await writer.drain()
+        writer.close()
+
+    # An address where nobody listens: a client that used it would fail.
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:1")
+    monkeypatch.setenv("ALL_PROXY", "http://127.0.0.1:1")
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    monkeypatch.delenv("no_proxy", raising=False)
+    async with await asyncio.start_server(answer, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        async with HttpClient(f"http://127.0.0.1:{port}", ApiKey(SECRET), retry=FAST) as http:
+            await http.get("/events")
+    assert lines == [b"GET /events HTTP/1.1\r\n"]
+
+
 async def test_the_key_goes_only_in_the_header() -> None:
     seen: list[httpx.Request] = []
 
