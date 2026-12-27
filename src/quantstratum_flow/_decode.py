@@ -99,9 +99,5 @@ class Fields:
         fields = self.child(name)
         return {key: fields.text(key) for key in fields._values}
 
-    def decimal_map(self, name: str) -> dict[str, Decimal]:
-        fields = self.child(name)
-        return {key: fields.decimal(key) for key in fields._values}
-
     def raw_map(self, name: str) -> dict[str, object]:
         return self.child(name)._values

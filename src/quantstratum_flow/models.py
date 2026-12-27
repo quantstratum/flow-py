@@ -229,7 +229,11 @@ class Funding:
 
 @dataclass(frozen=True, slots=True)
 class Event:
-    """One event found by a rule. Before `known_ms` nobody could know it."""
+    """One event found by a rule. Before `known_ms` nobody could know it.
+
+    A value of `metrics` is a decimal or a word, such as buy in reported_side. Use `Decimal` only on
+    a measure that you know.
+    """
 
     id: str
     market: str
@@ -240,7 +244,7 @@ class Event:
     end_ms: int
     known_ms: int
     parameters: Mapping[str, str]
-    metrics: Mapping[str, Decimal]
+    metrics: Mapping[str, str]
 
     @classmethod
     def read(cls, f: Fields) -> Self:
@@ -254,7 +258,7 @@ class Event:
             f.integer("end_ms"),
             f.integer("known_ms"),
             f.text_map("parameters"),
-            f.decimal_map("metrics"),
+            f.text_map("metrics"),
         )
 
 
