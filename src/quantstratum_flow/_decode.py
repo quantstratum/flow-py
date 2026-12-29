@@ -98,6 +98,9 @@ class Fields:
         path = f"{self._path}.{name}"
         return tuple(read(Fields(row, f"{path}.{index}")) for index, row in enumerate(value))
 
+    def rows_if_there[T](self, name: str, read: "Callable[[Fields], T]") -> tuple[T, ...] | None:
+        return self.rows(name, read) if name in self._values else None
+
     def text_map(self, name: str) -> dict[str, str]:
         fields = self.child(name)
         return {key: fields.text(key) for key in fields._values}

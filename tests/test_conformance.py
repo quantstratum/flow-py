@@ -18,6 +18,7 @@ from quantstratum_flow import (
     PagedRead,
     ProtocolError,
     RetryPolicy,
+    Unexamined,
 )
 
 ROOT = Path(__file__).parent / "fixtures"
@@ -68,7 +69,7 @@ def strings(query: dict[str, Any]) -> dict[str, str]:
 
 
 def test_the_examples_are_there() -> None:
-    assert len(CASES) == 39
+    assert len(CASES) == 41
     assert len(RETRIES) == 2
 
 
@@ -123,6 +124,21 @@ async def test_example(path: Path) -> None:
             "/api/v1" + target for target in request["targets"]
         ]
     assert seen[0].headers["Authorization"] == "Bearer qsk_example_not_a_real_key"
+
+
+@pytest.mark.parametrize("listed", ["one", "none", "absent"])
+async def test_the_kinds_that_were_not_examined(listed: str) -> None:
+    text = (ROOT / "rest-events-kind-not-examined.json").read_text(encoding="utf-8")
+    body = json.loads(json.loads(text)["response"]["body"])
+    if listed == "none":
+        body["coverage"]["not_examined"] = []
+    elif listed == "absent":
+        del body["coverage"]["not_examined"]
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json=body))
+    async with FlowClient("qsk_example_not_a_real_key", transport=transport) as flow:
+        page = await flow.events(market="SOL", kind="depth-shock")
+    one = Unexamined("depth-shock", 1798286400000, 1798372800000, "not_applied")
+    assert page.coverage.not_examined == {"one": (one,), "none": (), "absent": None}[listed]
 
 
 def check(result: Any, expected: dict[str, Any]) -> None:

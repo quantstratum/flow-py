@@ -28,6 +28,7 @@ from .models import (
     Meta,
     Page,
     Trade,
+    Unexamined,
     Window,
 )
 from .stream import (
@@ -85,6 +86,7 @@ __all__ = [
     "TradesSnapshot",
     "TradesUpdate",
     "TransportError",
+    "Unexamined",
     "Window",
     "from_datetime",
     "to_datetime",

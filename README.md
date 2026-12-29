@@ -93,7 +93,8 @@ What the main types have:
 | `Event` | `id`, `market`, `kind`, `rule`, `state`, `start_ms`, `end_ms`, `known_ms`, `parameters`, `metrics` |
 | `Market` | `market`, `kind`, `dex`, `base`, `quote`, `size_decimals`, `delisted` |
 | `Page` | `meta`, `market`, `window`, `coverage`, `rows`, `next_cursor`, `withheld`, `limits` |
-| `Coverage` | `dataset`, `complete`, `through_ms`, `gaps` |
+| `Coverage` | `dataset`, `complete`, `through_ms`, `gaps`, `not_examined` |
+| `Unexamined` | `kind`, `from_ms`, `to_ms`, `reason` |
 | `Limits` | `rate_limit`, `rate_remaining`, `rate_reset_s`, `quota_limit`, `quota_remaining`, `quota_reset_ms` |
 
 `trade_id` alone is not unique in a market: compare it together with the time of the venue.
@@ -103,13 +104,13 @@ What the main types have:
 It needs Python 3.13 or later. The package is not in a public registry yet: install it from its tag.
 
 ```sh
-uv add "quantstratum-flow @ git+https://github.com/quantstratum/flow-py@v0.1.2"
+uv add "quantstratum-flow @ git+https://github.com/quantstratum/flow-py@v0.2.0"
 ```
 
 Or with pip:
 
 ```sh
-pip install "quantstratum-flow @ git+https://github.com/quantstratum/flow-py@v0.1.2"
+pip install "quantstratum-flow @ git+https://github.com/quantstratum/flow-py@v0.2.0"
 ```
 
 ## Operations
@@ -148,6 +149,7 @@ Divide a longer period into windows: the end of one is the start of the next. Th
 
 * Only a `next_cursor` of `None` is the end of a list. A page can have no rows and still have a next one.
 * No rows and `coverage.complete`: nothing happened. No rows and a gap: Flow does not know.
+* Flow does not look for every kind of event in every market. In the events of one market, `coverage.not_examined` has the kinds that it did not look for, each with its part of the window and a reason, also when `complete` is true. An empty list means that it looked for all of them. Without a market it is `None`, and the answer does not say.
 * Rows inside a gap are real, but there can be more. Never fill a gap with zeros or with the last value.
 * A cursor lasts one hour, and a list lasts six. After `cursor_expired` the client does not start again alone: ask again from the time of the last row that you kept, and leave out the rows that you have. Events go from the newest to the oldest, so for them move the end of the window.
 

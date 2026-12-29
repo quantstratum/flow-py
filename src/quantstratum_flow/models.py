@@ -60,13 +60,35 @@ class Gap:
 
 
 @dataclass(frozen=True, slots=True)
+class Unexamined:
+    """A kind of event that Flow did not look for in the part [from_ms, to_ms) of the window.
+
+    `reason` is such as not_applied or no_level. Other values can be added.
+    """
+
+    kind: str
+    from_ms: int
+    to_ms: int
+    reason: str
+
+    @classmethod
+    def read(cls, f: Fields) -> Self:
+        return cls(f.text("kind"), f.integer("from_ms"), f.integer("to_ms"), f.text("reason"))
+
+
+@dataclass(frozen=True, slots=True)
 class Coverage:
-    """What is missing. No rows and complete is a quiet market; no rows and a gap is not known."""
+    """What is missing. No rows and complete is a quiet market; no rows and a gap is not known.
+
+    `not_examined` comes only in the events of one market: the kinds that Flow did not look for,
+    also when `complete` is true. Empty is that it looked for all. None is that it does not say.
+    """
 
     dataset: str
     complete: bool
     through_ms: int | None
     gaps: tuple[Gap, ...]
+    not_examined: tuple[Unexamined, ...] | None = None
 
     @classmethod
     def read(cls, f: Fields) -> Self:
@@ -75,6 +97,7 @@ class Coverage:
             f.boolean("complete"),
             f.integer_or_none("through_ms"),
             f.rows("gaps", Gap.read),
+            f.rows_if_there("not_examined", Unexamined.read),
         )
 
 
