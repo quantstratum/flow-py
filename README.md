@@ -105,13 +105,13 @@ What the main types have:
 It needs Python 3.13 or later. The package is not in a public registry yet: install it from its tag.
 
 ```sh
-uv add "quantstratum-flow @ git+https://github.com/quantstratum/flow-py@v0.2.0"
+uv add "quantstratum-flow @ git+https://github.com/quantstratum/flow-py@v0.2.1"
 ```
 
 Or with pip:
 
 ```sh
-pip install "quantstratum-flow @ git+https://github.com/quantstratum/flow-py@v0.2.0"
+pip install "quantstratum-flow @ git+https://github.com/quantstratum/flow-py@v0.2.1"
 ```
 
 ## Operations
