@@ -7,11 +7,13 @@ name = "quantstratum-flow"
 version = "0.2.0"
 description = "Read only async Python client for the QuantStratum Flow data API."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.13"
 authors = [{ name = "QuantStratum" }]
 classifiers = [
     "Development Status :: 1 - Planning",
-    # Blocks an accidental upload until the owner decides on publication and licence.
+    # Blocks an accidental upload until the owner decides on publication.
     "Private :: Do Not Upload",
     "Programming Language :: Python :: 3",
     "Typing :: Typed",

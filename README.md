@@ -1,3 +1,4 @@
+[![License](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 [![Version](https://img.shields.io/github/v/tag/quantstratum/flow-py?label=version)](https://github.com/quantstratum/flow-py/tags)
 [![Flow API](https://img.shields.io/badge/flow%20api-v1%20draft%205-purple)](./CONTRACT)
 [![Python](https://img.shields.io/badge/python-3.13%2B-blue)](#installation)
@@ -377,6 +378,7 @@ flow-py/
 ├── examples/             # history.py and live.py
 ├── tests/                # Tests, and the fixtures of the contract
 ├── CONTRACT              # Commit of the contract
+├── LICENSE
 ├── Makefile
 └── pyproject.toml
 ```
@@ -405,7 +407,7 @@ It needs [uv](https://docs.astral.sh/uv/), which installs the rest.
 
 ## License
 
-There is no license yet, so all rights are reserved until one is published here.
+MIT; see [LICENSE](./LICENSE). It covers this client. The Flow service is proprietary software of QuantStratum.
 
 ## Contact Information
 
